@@ -34,7 +34,7 @@ struct HomeView: View {
                     }
                 }
             }.padding(.horizontal, 36).padding(.top, 48).padding(.bottom, 50)
-        }.defaultScrollAnchor(DebugOpen.anchor)
+        }.debugAnchor()
     }
 
     @ViewBuilder private var bucketRow: some View {
@@ -111,7 +111,7 @@ struct ContinueHero: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Label(item.kind.singular.uppercased(), systemImage: item.kind.icon).font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.85))
                     Text(item.title).font(.display(32)).lineLimit(2).minimumScaleFactor(0.7).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
-                    Text([item.progressText, item.platform.isEmpty ? nil : item.platform, item.creator.isEmpty ? nil : item.creator].compactMap { $0 }.joined(separator: "  ·  "))
+                    Text([item.progressText ?? item.total.flatMap { n in item.kind == .anime ? plural(n, "episod", "episoade") : item.kind == .manga ? plural(n, "capitol", "capitole") : item.kind == .book ? plural(n, "pagină", "pagini") : nil }, item.platform.isEmpty ? nil : item.platformText, item.creator.isEmpty ? nil : item.creator].compactMap { $0 }.joined(separator: "  ·  "))
                         .font(.system(size: 13.5)).foregroundStyle(.white.opacity(0.82)).lineLimit(1)
                     HStack(spacing: 9) {
                         if let l = item.advanceLabel { Button(l) { model.update(item.id) { $0.advance() } }.buttonStyle(HeroButton(solid: true)) }

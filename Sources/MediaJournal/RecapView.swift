@@ -23,7 +23,7 @@ struct RecapView: View {
                         StatTile(value: "\(s.tens)", label: "Note de 10", delta: delta(s.tens, prev?.tens))
                         StatTile(value: "\(s.dropped)", label: "Abandonate", delta: delta(s.dropped, prev?.dropped))
                     }
-                    if let best = model.library.top(1, in: model.year).first { bestCard(best) }
+                    if let best = model.library.top(1, in: model.year).first { bestCard(best, tied: items.filter { $0.rating == best.rating && $0.enjoyment == best.enjoyment }.count) }
                     HStack(alignment: .top, spacing: 14) {
                         panel("Cum ai dat notele", "\(plural(s.rated, "titlu evaluat", "titluri evaluate"))") { RatingChart(stats: s) }
                         panel("Pe categorii", "câte titluri") {
@@ -41,7 +41,7 @@ struct RecapView: View {
                             }
                         }
                     }
-                    let apart = items.filter { $0.rating != nil && $0.publicScore != nil && $0.publicScoreSource != nil }
+                    let apart = items.filter { $0.rating != nil && $0.trustedScore != nil && $0.publicScoreSource != nil }
                     if apart.count >= 5 {
                         panel("Tu și restul lumii", "unde nota ta diferă cel mai mult de scorul public") {
                             Dumbbells(items: Array(apart.sorted { gap($0) > gap($1) }.prefix(6)))
@@ -51,14 +51,15 @@ struct RecapView: View {
                         let top = model.library.top(6, in: model.year, kind: k)
                         if !top.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
-                                SectionTitle("Top \(k.label)")
+                                let ks = Stats(model.library.items(in: model.year, kind: k))
+                                SectionTitle("Top \(k.label)", sub: "\(plural(ks.total, "titlu", "titluri")), \(ks.finished) terminate, nota medie \(dec(ks.average))")
                                 ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 18) { ForEach(top) { PosterCard(item: $0, width: 126) } }.padding(.vertical, 6) }.scrollClipDisabled()
                             }.padding(.top, 8)
                         }
                     }
                 }
             }.padding(.horizontal, 36).padding(.top, 48).padding(.bottom, 50)
-        }.defaultScrollAnchor(DebugOpen.anchor)
+        }.debugAnchor()
     }
 
     private func gap(_ i: MediaItem) -> Double { abs((i.rating ?? 0) - (i.publicScore ?? 0)) }
@@ -74,14 +75,15 @@ struct RecapView: View {
             Spacer(minLength: 0)
         }.padding(20).frame(maxWidth: .infinity, minHeight: 250, alignment: .topLeading).cardStyle()
     }
-    private func bestCard(_ i: MediaItem) -> some View {
+    private func bestCard(_ i: MediaItem, tied: Int) -> some View {
         Button { model.open(i) } label: {
             HStack(spacing: 22) {
                 PosterView(item: i, width: 96, radius: 10)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(model.year == nil ? "Preferatul din toți anii" : "Titlul anului").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.gold)
+                    Text(tied > 1 ? "Unul dintre cele \(plural(tied, "titlu", "titluri")) de pe primul loc" : model.year == nil ? "Preferatul din toți anii" : "Titlul anului").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.gold)
                     Text(i.title).font(.display(30)).lineLimit(2)
                     Text(i.opinion.isEmpty ? "\(i.kind.singular), nota \(i.rating.map(formatNumber) ?? "–")" : "„\(i.opinion)”").font(.system(size: 13.5)).foregroundStyle(Color.ink2).lineLimit(2)
+                    if tied > 1 { Text("Dă inimi la Plăcere ca să rămână unul singur.").font(.system(size: 12)).foregroundStyle(Color.ink3) }
                 }
                 Spacer()
             }.padding(20).cardStyle().contentShape(Rectangle())
@@ -117,7 +119,7 @@ struct BarList: View {
         VStack(spacing: 11) {
             ForEach(rows, id: \.0) { r in
                 HStack(spacing: 12) {
-                    Text(r.0).font(.system(size: 12.5)).foregroundStyle(Color.ink2).lineLimit(1).frame(width: 92, alignment: .leading)
+                    Text(r.0).font(.system(size: 12.5)).foregroundStyle(Color.ink2).lineLimit(1).frame(width: 124, alignment: .leading)
                     GeometryReader { g in
                         UnevenRoundedRectangle(bottomTrailingRadius: 4, topTrailingRadius: 4).fill(Color.bar).frame(width: max(3, g.size.width * CGFloat(r.1) / CGFloat(top)))
                     }.frame(height: 14)

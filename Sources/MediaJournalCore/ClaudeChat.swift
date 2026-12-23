@@ -301,7 +301,7 @@ public enum ChatPrompt {
     /// Scoate ce a terminat sau abandonat deja, în afară de ce vrea din nou.
     public static func filtered(_ recs: [Recommendation], library: Library) -> [Recommendation] {
         recs.filter { r in
-            guard let i = library.find(title: r.title, kind: r.kind) else { return true }
+            guard let i = library.find(title: r.title, kind: r.kind, year: r.year) else { return true }
             return i.wantsAgain || (i.status != .finished && i.status != .dropped)
         }
     }

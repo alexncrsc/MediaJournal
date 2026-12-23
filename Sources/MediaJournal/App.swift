@@ -2,7 +2,7 @@ import SwiftUI
 import MediaJournalCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var onQuit: (() -> Void)?
+    var onQuit: (() -> Bool)?
     func applicationDidFinishLaunching(_ n: Notification) {
         // Un formular deschis nu trebuie să blocheze ⌘Q.
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { n in
@@ -10,7 +10,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ n: Notification) { onQuit?() }
+    /// Salvează la ieșire; `false` dacă ceva nu s-a putut scrie.
+    func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
+        while onQuit?() == false {
+            let a = NSAlert()
+            a.messageText = "Ultimele modificări nu sunt salvate"
+            a.informativeText = "Jurnalul nu se poate scrie pe disc. Verifică spațiul liber și încearcă din nou."
+            for t in ["Încearcă din nou", "Rămân în aplicație", "Ieși fără salvare"] { a.addButton(withTitle: t) }
+            switch a.runModal() {
+            case .alertFirstButtonReturn: continue
+            case .alertSecondButtonReturn: return .terminateCancel
+            default: return .terminateNow
+            }
+        }
+        return .terminateNow
+    }
 }
 
 @main
@@ -25,8 +39,10 @@ struct MediaJournalApp: App {
                 .frame(minWidth: 980, minHeight: 640)
                 .onAppear {
                     model.applyTheme()
-                    delegate.onQuit = { model.flush(); model.chat.stop(); model.chat.save() }
+                    delegate.onQuit = { model.flush(); model.chat.stop(); model.chat.save(); return !model.unsaved }
+                    #if DEBUG
                     DebugOpen.apply(model); DebugShot.schedule()
+                    #endif
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -60,13 +76,14 @@ struct MediaJournalApp: App {
     }
 }
 
+#if DEBUG
 /// Deschide direct un ecran, pentru verificări: MEDIAJOURNAL_OPEN=recap,chat sau detail:Titlu.
 @MainActor enum DebugOpen {
     /// Capturi cu pagina derulată până jos.
-private static let flags = (ProcessInfo.processInfo.environment["MEDIAJOURNAL_OPEN"] ?? "").split(separator: ",")
+    private static let flags = (ProcessInfo.processInfo.environment["MEDIAJOURNAL_OPEN"] ?? "").split(separator: ",")
     static let anchor: UnitPoint = flags.contains("bottom") ? .bottom : flags.contains("mid") ? .init(x: 0.5, y: 0.42) : .top
     static let save = flags.contains("save")
-    static let dice = (ProcessInfo.processInfo.environment["MEDIAJOURNAL_OPEN"] ?? "").split(separator: ",").contains("dice")
+    static let dice = flags.contains("dice")
     static var add: (stage: String, text: String)?
     static func apply(_ m: AppModel) {
         guard let v = ProcessInfo.processInfo.environment["MEDIAJOURNAL_OPEN"] else { return }
@@ -127,5 +144,17 @@ private static let flags = (ProcessInfo.processInfo.environment["MEDIAJOURNAL_OP
         typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         return unsafeBitCast(f, to: Fn.self)(.null, 1 << 3, UInt32(w.windowNumber), 1)?.takeRetainedValue()
+    }
+}
+#endif
+
+extension View {
+    /// Capturile de verificare pot porni cu pagina derulată; în aplicația finală nu face nimic.
+    @ViewBuilder func debugAnchor() -> some View {
+        #if DEBUG
+        defaultScrollAnchor(DebugOpen.anchor)
+        #else
+        self
+        #endif
     }
 }

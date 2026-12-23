@@ -10,6 +10,9 @@ struct DetailView: View {
     @State private var wide: NSImage?
     @State private var picking = false
     @State private var refreshing = false
+    @State private var fullSummary = false
+    @State private var title = ""
+    @FocusState private var editingTitle: Bool
 
     private func bind<T>(_ k: WritableKeyPath<MediaItem, T>) -> Binding<T> {
         Binding(get: { (model.item(item.id) ?? item)[keyPath: k] }, set: { v in model.update(item.id) { $0[keyPath: k] = v } })
@@ -23,7 +26,7 @@ struct DetailView: View {
                     Backdrop(image: wide.map(Image.init(nsImage:)), blurred: poster.map(Image.init(nsImage:)), tint: tint ?? item.kind.color, height: 460)
                     content.padding(.horizontal, 36).padding(.top, wide == nil ? 96 : 200).padding(.bottom, 60).frame(maxWidth: .infinity, alignment: .leading)
                 }
-            }.defaultScrollAnchor(DebugOpen.anchor)
+            }.debugAnchor()
             Button { close() } label: { Label("Înapoi", systemImage: "chevron.left") }.buttonStyle(PillButton())
                 .keyboardShortcut(.cancelAction).padding(.leading, 34).padding(.top, 40)
         }
@@ -31,6 +34,8 @@ struct DetailView: View {
             if let u = model.posterURL(item) { tint = await PosterCache.shared.tint(u); poster = await PosterCache.shared.load(u, 520) } else { tint = nil; poster = nil }
             if let u = model.backdropURL(item) { wide = await PosterCache.shared.load(u, 2000) } else { wide = nil }
         }
+        // Titlul e editabil; la deschidere nu trebuie să primească el tastele.
+        .onAppear { DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) } }
         .sheet(isPresented: $picking) { PosterPicker(item: item).environmentObject(model) }
     }
 
@@ -62,7 +67,14 @@ struct DetailView: View {
                     HStack(spacing: 14) { scores }
                     VStack(alignment: .leading, spacing: 12) { scores }
                 }
-                if !item.summary.isEmpty { Text(item.summary).font(.system(size: 14)).lineSpacing(4.5).foregroundStyle(Color.ink2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                if !item.summary.isEmpty {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(item.summary).font(.system(size: 14)).lineSpacing(4.5).foregroundStyle(Color.ink2).textSelection(.enabled).lineLimit(fullSummary ? nil : 4).fixedSize(horizontal: false, vertical: true)
+                        if item.summary.count > 380 || item.summary.filter({ $0 == "\n" }).count > 3 {
+                            Button(fullSummary ? "Mai puțin" : "Citește tot") { fullSummary.toggle() }.buttonStyle(.plain).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.ink)
+                        }
+                    }
+                }
                 credits
                 Rectangle().fill(Color.line).frame(height: 1)
                 Field("Status") { StatusPicker(kind: item.kind, value: item.status) { s in model.update(item.id) { $0.setStatus(s, year: AppModel.thisYear) } } }
@@ -72,7 +84,7 @@ struct DetailView: View {
                 }
                 progress
                 Field("Părerea mea") { TextArea(text: bind(\.opinion), hint: "Ce ți-a plăcut, ce nu… Chatul ține cont de asta.", height: 100) }
-                Field("Observații") { TextArea(text: bind(\.notes), hint: "Linkuri, detalii, cu cine ai văzut…", height: 64) }
+                Field("Observații") { TextArea(text: bind(\.notes), hint: notesHint(item.kind), height: 64) }
                 details
                 yearsBlock
                 HStack {
@@ -100,10 +112,16 @@ struct DetailView: View {
                 Label(item.kind.singular.uppercased(), systemImage: item.kind.icon).font(.system(size: 11.5, weight: .bold)).foregroundStyle(Color.ink)
             }.menuStyle(.button).buttonStyle(.plain).fixedSize().help("Schimbă categoria")
             // Textul ascuns dă înălțimea; câmpul editabil singur se taie la a doua linie.
-            Text(item.title.isEmpty ? " " : item.title).font(.display(40)).lineLimit(3).fixedSize(horizontal: false, vertical: true).padding(.trailing, 14).hidden().accessibilityHidden(true)
+            Text(title.isEmpty ? " " : title).font(.display(40)).lineLimit(3).fixedSize(horizontal: false, vertical: true).padding(.trailing, 14).hidden().accessibilityHidden(true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .topLeading) { TextField("Titlu", text: bind(\.title), axis: .vertical).textFieldStyle(.plain).font(.display(40)).lineLimit(1...3).fixedSize(horizontal: false, vertical: true) }
-            let facts = [item.releaseYear.map(String.init), item.runtime.map(runtimeText), item.genres.isEmpty ? nil : item.genres.joined(separator: ", "), item.platform.isEmpty ? nil : item.platform].compactMap { $0 }.joined(separator: "  ·  ")
+                .overlay(alignment: .topLeading) { TextField("Titlu", text: $title, axis: .vertical).focused($editingTitle)
+                    .onAppear { title = item.title }
+                    .onChange(of: item.title) { if !editingTitle { title = item.title } }
+                    // Un titlu gol nu se salvează; la ieșirea din câmp revine cel vechi.
+                    .onChange(of: title) { let t = title.trimmingCharacters(in: .whitespacesAndNewlines); if editingTitle, !t.isEmpty { model.update(item.id) { $0.title = t } } }
+                    .onChange(of: editingTitle) { if !editingTitle { title = model.item(item.id)?.title ?? title } }
+                    .textFieldStyle(.plain).font(.display(40)).lineLimit(1...3).fixedSize(horizontal: false, vertical: true) }
+            let facts = [item.releaseYear.map(String.init), runtimeText(item), item.volume.isEmpty ? nil : item.volume, item.genres.isEmpty ? nil : item.genres.joined(separator: ", "), item.platform.isEmpty ? nil : item.platformText].compactMap { $0 }.joined(separator: "  ·  ")
             if !facts.isEmpty { Text(facts).font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ink2) }
         }
     }

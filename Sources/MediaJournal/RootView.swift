@@ -15,7 +15,7 @@ struct RootView: View {
                     main
                     if model.chatOpen && !floating { chat }
                 }
-                if model.chatOpen && floating { chat.shadow(color: .black.opacity(0.4), radius: 30, x: -8) }
+                if model.chatOpen && floating { chat.compositingGroup().shadow(color: .black.opacity(0.4), radius: 30, x: -8) }
             }.frame(width: g.size.width, height: g.size.height)
         }
         .background(Color.bg).foregroundStyle(Color.ink).tint(.gold)
@@ -115,7 +115,7 @@ struct Sidebar: View {
                 Label("Adaugă", systemImage: "plus").frame(maxWidth: .infinity)
             }.buttonStyle(PillButton(prominent: true)).padding(.top, 8).help("Adaugă un titlu (⌘N)")
             Button { withAnimation(.smooth(duration: 0.25)) { model.chatOpen.toggle() } } label: {
-                Label("Ce urmează?", systemImage: "bubble.left.and.text.bubble.right.fill").frame(maxWidth: .infinity)
+                Label("Chat cu Claude", systemImage: "bubble.left.and.text.bubble.right.fill").frame(maxWidth: .infinity)
             }.buttonStyle(PillButton()).padding(.top, 5).help("Chat cu recomandări (⌘J)")
         }
         .padding(.horizontal, 12).padding(.bottom, 14)
@@ -182,8 +182,14 @@ struct RestoreView: View {
                 VStack(spacing: 6) {
                     ForEach(list, id: \.self) { u in
                         HStack {
-                            Text(u.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "library-", with: "")).monospacedDigit()
-                            Text(u.deletingLastPathComponent().lastPathComponent).foregroundStyle(Color.ink3)
+                            let n = u.deletingPathExtension().lastPathComponent
+                            if n.hasPrefix("inainte") {
+                                Text(Date(timeIntervalSince1970: Double(n.split(separator: "-").dropLast().last ?? "") ?? 0).formatted(date: .numeric, time: .shortened)).monospacedDigit()
+                                Text("înainte de o restaurare").foregroundStyle(Color.ink3)
+                            } else {
+                                Text(n.replacingOccurrences(of: "library-", with: "")).monospacedDigit()
+                                Text(u.deletingLastPathComponent().lastPathComponent).foregroundStyle(Color.ink3)
+                            }
                             Spacer()
                             Button("Restaurează") { model.restore(u); dismiss() }
                         }.padding(10).cardStyle(10)

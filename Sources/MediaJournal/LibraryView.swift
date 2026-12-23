@@ -20,17 +20,17 @@ struct LibraryView: View {
     private var base: [MediaItem] { model.library.items(in: model.year, kind: kind) }
 
     private var shown: [MediaItem] {
-        let q = normalizedTitle(model.search)
+        let typed = model.search.trimmingCharacters(in: .whitespaces), q = searchKey(typed)
         let list = base.filter { i in
             (status == nil || i.status == status) && (minRating == nil || (i.rating ?? 0) >= Double(minRating!))
                 && (genre == nil || i.genres.contains(genre!)) && (platform == nil || i.platforms.contains(platform!))
-                && (q.isEmpty || normalizedTitle([i.title, i.creator, i.volume, i.platform, i.genres.joined(separator: " "), i.opinion].joined(separator: " ")).contains(q))
+                && (typed.isEmpty || (q.isEmpty ? i.title.contains(typed) || i.opinion.contains(typed) : searchKey([i.title, i.creator, i.volume, i.platform, i.genres.joined(separator: " "), i.opinion].joined(separator: " ")).contains(q)))
         }
         switch sort {
         case .recent: return list.sorted { $0.addedAt > $1.addedAt }
         case .updated: return list.sorted { $0.updatedAt > $1.updatedAt }
         case .rating: return list.sorted { ($0.rating ?? -1, $1.title.lowercased()) > ($1.rating ?? -1, $0.title.lowercased()) }
-        case .publicScore: return list.sorted { ($0.publicScore ?? -1, $1.title.lowercased()) > ($1.publicScore ?? -1, $0.title.lowercased()) }
+        case .publicScore: return list.sorted { ($0.trustedScore ?? -1, $1.title.lowercased()) > ($1.trustedScore ?? -1, $0.title.lowercased()) }
         case .title: return list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         case .release: return list.sorted { ($0.releaseYear ?? 0) > ($1.releaseYear ?? 0) }
         }
@@ -121,7 +121,7 @@ struct ListRow: View {
                 PosterView(item: item, width: 34, radius: 5, pixels: 160)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                    let sub = [item.releaseYear.map(String.init), item.creator.isEmpty ? nil : item.creator, item.platform.isEmpty ? nil : item.platform, item.genres.isEmpty ? nil : item.genres.joined(separator: ", ")].compactMap { $0 }.joined(separator: "  ·  ")
+                    let sub = [item.releaseYear.map(String.init), item.creator.isEmpty ? nil : item.creator, item.volume.isEmpty ? nil : item.volume, item.platform.isEmpty ? nil : item.platformText, item.genres.isEmpty ? nil : item.genres.joined(separator: ", ")].compactMap { $0 }.joined(separator: "  ·  ")
                     if !sub.isEmpty { Text(sub).font(.system(size: 12)).foregroundStyle(Color.ink3).lineLimit(1) }
                 }
                 Spacer()

@@ -88,6 +88,14 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
     public var addedAt = Date()
     public var updatedAt = Date()
 
+    /// A fost început vreodată; anii lui nu se mai înlocuiesc când pleacă de pe Planned.
+    public var began = false
+    /// Starea de dinaintea ultimei schimbări, ca o apăsare greșită să se poată întoarce în aceeași zi.
+    public var before: Before?
+    public struct Before: Codable, Hashable, Sendable {
+        var status: Status, years: [Int], startedAt: Date?, finishedAt: Date?, wantsAgain: Bool, began: Bool, at: Date
+    }
+
     public init(kind: MediaKind, title: String, status: Status = .planned, rating: Double? = nil, years: [Int] = []) {
         self.kind = kind; self.title = title; self.status = status; self.rating = rating; self.years = years
     }
@@ -132,11 +140,36 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
         finishedAt = try c.decodeIfPresent(Date.self, forKey: .finishedAt)
         addedAt = try c.decodeIfPresent(Date.self, forKey: .addedAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? addedAt
+        began = try c.decodeIfPresent(Bool.self, forKey: .began) ?? false
+        before = try c.decodeIfPresent(Before.self, forKey: .before)
+        sanitize()
     }
 
-    /// Are notă, plăcere sau părere scrisă de tine, deci nu se șterge fără să ceri asta.
-    public var hasMyInput: Bool { rating != nil || enjoyment != nil || !opinion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Ține numerele în limite cu sens; o valoare uriașă sau negativă nu poate strica jurnalul.
+    public mutating func sanitize() {
+        func cap(_ n: Int?) -> Int? { n.map { min(max($0, 0), 1_000_000) } }
+        season = cap(season); episode = cap(episode); chapter = cap(chapter); page = cap(page); total = cap(total)
+        if let h = hours { hours = h.isFinite ? min(max(h, 0), 1_000_000) : nil }
+        if let r = rating { rating = r.isFinite ? min(max(r, 0), 10) : nil }
+        if let e = enjoyment { enjoyment = e.isFinite ? min(max(e, 0), 10) : nil }
+        if let y = releaseYear, !(-4000...3000).contains(y) { releaseYear = nil }
+    }
+
+    static let chatNote = "Recomandat în chat: "
+    /// De ce a fost recomandat, notat la adăugarea din chat.
+    public mutating func noteRecommendation(_ why: String) { notes = why.isEmpty ? "" : Self.chatNote + why }
+
+    /// Are ceva scris de tine, deci nu se șterge fără să ceri asta.
+    public var hasMyInput: Bool {
+        rating != nil || enjoyment != nil || season != nil || episode != nil || chapter != nil || page != nil || hours != nil
+            || !opinion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !(notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || notes.hasPrefix(Self.chatNote))
+    }
     public var inBucketList: Bool { status == .planned || wantsAgain }
+
+    /// Scorul public, doar când vine din destule voturi ca să poată fi comparat.
+    public var trustedScore: Double? { (publicVotes ?? .max) >= 100 ? publicScore : nil }
+    public var platformText: String { platforms.joined(separator: ", ") }
 
     public var platforms: [String] {
         platform.split(separator: ",").map { Self.canonicalPlatform($0.trimmingCharacters(in: .whitespaces)) }.filter { !$0.isEmpty }
@@ -160,7 +193,7 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
         case .anime: return episode.map { of($0, "Episodul") }
         case .manga: return chapter.map { of($0, "Capitolul") }
         case .book: return page.map { of($0, "Pagina") }
-        case .game: return hours.map { "\(formatNumber($0)) ore" }
+        case .game: return hours.map(hoursText)
         case .movie: return nil
         }
     }
@@ -186,26 +219,48 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
     public mutating func setStatus(_ new: Status, year: Int, now: Date = Date()) {
         // „Finished” din nou, pe un titlu pe care voiai să îl reiei, înseamnă încă o terminare.
         guard new != status || (new == .finished && wantsAgain) else { return }
-        let old = status
+        let old = status, cal = Calendar.current
+        // Te-ai întors în aceeași zi la statusul dinainte: a fost o apăsare greșită.
+        if let b = before, b.status == new, cal.isDate(b.at, inSameDayAs: now) {
+            status = new; years = b.years; startedAt = b.startedAt; finishedAt = b.finishedAt; wantsAgain = b.wantsAgain; began = b.began
+            before = nil; updatedAt = now
+            return
+        }
+        before = new == old ? nil : Before(status: old, years: years, startedAt: startedAt, finishedAt: finishedAt, wantsAgain: wantsAgain, began: began, at: now)
+        if old != .planned { began = true }
         status = new
         if [.ongoing, .finished, .cantEnd].contains(new) { wantsAgain = false }
         switch new {
         case .ongoing, .finished, .cantEnd:
-            if old == .planned { years = [year] } else if !years.contains(year) { years = (years + [year]).sorted() }
+            if old == .planned && !began { years = [year] } else if !years.contains(year) { years = (years + [year]).sorted() }
         default: break
         }
         if new == .ongoing {
             if startedAt == nil { startedAt = now }
             // Un „Finished” apăsat din greșeală azi nu lasă în urmă o dată de final.
-            if let f = finishedAt, Calendar.current.isDate(f, inSameDayAs: now) { finishedAt = nil }
+            if let f = finishedAt, cal.isDate(f, inSameDayAs: now) { finishedAt = nil }
         }
         if new == .finished { finishedAt = now }
         updatedAt = now
     }
 }
 
+/// „1 oră”, „12 ore”, „25 de ore”, „2,5 ore”.
+public func hoursText(_ h: Double) -> String {
+    if h == 1 { return "1 oră" }
+    let whole = abs(h) < 1e15 && h == h.rounded(), r = whole ? Int(h) % 100 : 0
+    return "\(formatNumber(h)) \(whole && h != 0 && !(1...19).contains(r) ? "de ore" : "ore")"
+}
+
 public func formatNumber(_ d: Double) -> String {
-    d == d.rounded() ? String(Int(d)) : String(format: "%.1f", d).replacingOccurrences(of: ".", with: ",")
+    abs(d) < 1e15 && d == d.rounded() ? String(Int(d)) : String(format: "%.1f", d).replacingOccurrences(of: ".", with: ",")
+}
+
+/// Text pentru căutare: fără diacritice și punctuație, dar cu toate cuvintele.
+public func searchKey(_ s: String) -> String {
+    s.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil).lowercased()
+        .replacingOccurrences(of: "&", with: " and ").replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "’", with: "")
+        .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
 }
 
 /// Titlu normalizat pentru comparații: fără diacritice, punctuație, paranteze sau „the”.

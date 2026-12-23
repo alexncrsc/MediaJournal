@@ -4,6 +4,11 @@ import MediaJournalCore
 struct ReviewView: View {
     @EnvironmentObject var model: AppModel
 
+    /// Întâi titlurile pe care propunerea le schimbă.
+    private var ordered: [Proposal] {
+        let changed = Set(model.proposals.filter { p in model.item(p.id).map { $0.title != p.title } ?? false }.map(\.id))
+        return model.proposals.filter { changed.contains($0.id) } + model.proposals.filter { !changed.contains($0.id) }
+    }
     private var busy: Bool { switch model.reviewState { case .asking, .posters: true; default: false } }
 
     var body: some View {
@@ -26,7 +31,7 @@ struct ReviewView: View {
                     HStack { Label(m, systemImage: "exclamationmark.triangle").foregroundStyle(Color.ink2); Spacer(); Button("Încearcă din nou") { model.startReview() }.buttonStyle(PillButton()) }.padding(16).cardStyle()
                 case .idle: EmptyView()
                 }
-                LazyVStack(spacing: 8) { ForEach(model.proposals) { p in if let i = model.item(p.id) { ProposalRow(p: p, item: i) } } }
+                LazyVStack(spacing: 8) { ForEach(ordered) { p in if let i = model.item(p.id) { ProposalRow(p: p, item: i) } } }
                 let left = model.missingPosters.filter { i in !model.proposals.contains { $0.id == i.id } }
                 if !left.isEmpty && !busy {
                     VStack(alignment: .leading, spacing: 12) {
@@ -61,13 +66,13 @@ struct ProposalRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 if p.title != item.title { Text(item.title).font(.system(size: 12.5)).strikethrough().foregroundStyle(Color.ink3) }
                 Text(p.title).font(.system(size: 15.5, weight: .semibold))
-                Text([p.year.map(String.init), p.genres.isEmpty ? nil : p.genres.joined(separator: ", "), p.meta.map { "poster: \($0.title), \($0.source)" } ?? "poster negăsit"].compactMap { $0 }.joined(separator: "  ·  "))
+                Text([p.year.map(String.init), p.genres.isEmpty ? nil : p.genres.joined(separator: ", "), p.meta.map { m in normalizedTitle(m.title) == normalizedTitle(p.title) ? nil : "poster: \(m.title)" } ?? "poster negăsit"].compactMap { $0 }.joined(separator: "  ·  "))
                     .font(.system(size: 12.5)).foregroundStyle(Color.ink2).lineLimit(1)
             }
             Spacer()
             if let s = p.meta?.publicScore {
                 VStack(alignment: .trailing, spacing: 1) {
-                    HStack(spacing: 4) { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Color.gold); Text(formatNumber(s)).font(.system(size: 14, weight: .bold)).monospacedDigit() }
+                    HStack(spacing: 4) { Image(systemName: "person.2.fill").font(.system(size: 10)).foregroundStyle(Color.ink3); Text(scoreText(s)).font(.system(size: 14, weight: .bold)).monospacedDigit() }
                     Text(p.meta?.publicScoreSource ?? "").font(.system(size: 11)).foregroundStyle(Color.ink3)
                 }.accessibilityElement(children: .combine)
             }

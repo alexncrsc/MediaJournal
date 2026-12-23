@@ -10,6 +10,7 @@ extension MetadataService {
         for (a, b) in [("&amp;", "&"), ("&quot;", "\""), ("&#39;", "'"), ("&#039;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")] {
             s = s.replacingOccurrences(of: a, with: b)
         }
+        s = s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "**", with: "")
         return s.replacingOccurrences(of: #"\n{2,}"#, with: "\n", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

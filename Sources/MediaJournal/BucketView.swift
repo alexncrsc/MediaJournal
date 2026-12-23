@@ -42,7 +42,10 @@ struct BucketView: View {
                     }
                 }
             }.padding(.horizontal, 36).padding(.top, 48).padding(.bottom, 50)
-        }.onAppear { if DebugOpen.dice { roll(shown) } }
+        }
+        #if DEBUG
+        .onAppear { if DebugOpen.dice { roll(shown) } }
+        #endif
     }
 
     private func set(_ k: MediaKind?) { kind = k; chosen = nil }
@@ -135,7 +138,7 @@ extension AppModel {
 
 extension MediaItem {
     var bucketLabel: String {
-        inBucketList ? "Scoate din bucket list" : status == .finished || status == .dropped ? "Vreau din nou" : "Adaugă în bucket list"
+        status == .planned && !hasMyInput ? "Șterge din jurnal" : inBucketList ? "Scoate din bucket list" : status == .finished || status == .dropped ? "Vreau din nou" : "Adaugă în bucket list"
     }
 }
 

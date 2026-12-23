@@ -15,11 +15,16 @@ import MediaJournalCore
     private var run: UUID?
     private var raw = ""
     private unowned let app: AppModel
-    private var file: URL { app.store.root.appending(path: "conversatii.json") }
+    private var file: URL { app.store.chats }
+    /// Fișierul vechi nu s-a putut nici citi, nici muta: nu scriu peste el.
+    private var locked = false
 
     init(app: AppModel) {
         self.app = app
-        if let d = try? Data(contentsOf: file), let c = try? LibraryStore.decoder.decode([Conversation].self, from: d) { conversations = c }
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        if let d = try? Data(contentsOf: file), let c = try? LibraryStore.decoder.decode([Conversation].self, from: d) { conversations = c; return }
+        locked = (try? app.store.setAsideChats()) == nil
+        Task { app.show("Conversațiile vechi nu s-au putut citi. Le-am pus deoparte, în Backups.") }
     }
 
     func send(_ text: String) {
@@ -94,6 +99,7 @@ import MediaJournalCore
         write()
     }
     private func write() {
+        guard !locked else { return }
         try? FileManager.default.createDirectory(at: app.store.root, withIntermediateDirectories: true)
         try? LibraryStore.encoder.encode(conversations).write(to: file, options: .atomic)
     }
@@ -106,7 +112,7 @@ import MediaJournalCore
 
     /// Titlul din jurnal care corespunde cardului.
     func owned(_ r: Recommendation) -> MediaItem? {
-        app.item(r.itemID) ?? app.library.find(title: r.title, kind: r.kind) ?? meta[r.id].flatMap { app.library.find(title: $0.title, kind: r.kind) }
+        app.item(r.itemID) ?? app.library.find(title: r.title, kind: r.kind, year: r.year) ?? meta[r.id].flatMap { app.library.find(title: $0.title, kind: r.kind, year: $0.year) }
     }
 
     /// Bucket list: intră direct în listă, cu datele și posterul găsite.
@@ -114,7 +120,7 @@ import MediaJournalCore
         guard owned(r) == nil else { return }
         var i = MediaItem(kind: r.kind, title: r.title, status: .planned, years: [AppModel.thisYear])
         i.releaseYear = r.year; i.genres = r.genres ?? []; i.creator = r.creator ?? ""; i.platform = r.kind == .game ? (r.platform ?? "") : ""
-        i.notes = r.why.isEmpty ? "" : "Recomandat în chat: \(r.why)"
+        i.noteRecommendation(r.why)
         let m = meta[r.id]
         m?.fill(&i)
         app.add(i, posters: m?.posters ?? [])
@@ -182,6 +188,7 @@ struct ChatView: View {
                 Menu {
                     if chat.conversations.isEmpty { Text("Nicio conversație salvată") }
                     ForEach(chat.conversations.prefix(20)) { c in Button(c.title) { chat.open(c) } }
+                    if chat.conversations.count > 20 { Menu("Mai vechi") { ForEach(chat.conversations.dropFirst(20)) { c in Button(c.title) { chat.open(c) } } } }
                     if chat.conversations.contains(where: { $0.id == chat.current.id }) { Divider(); Button("Șterge conversația de acum", role: .destructive) { chat.delete(chat.current) } }
                 } label: { Image(systemName: "clock.arrow.circlepath").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink2).frame(width: 30, height: 30).contentShape(Rectangle()) }
                     .menuStyle(.button).buttonStyle(.plain).fixedSize().help("Conversații").accessibilityLabel("Conversații")
@@ -243,7 +250,7 @@ struct ChatView: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("De ce ai chef?").font(.display(25))
-                Text("Îți știu notele, ce ai abandonat și ce ai lăsat pe pauză.").font(.system(size: 13.5)).lineSpacing(3).foregroundStyle(Color.ink2)
+                Text(app.library.items.isEmpty ? "Jurnalul e gol, dar poți cere orice. Cu cât adaugi mai multe, cu atât recomandările ți se potrivesc mai bine." : "Îți știu notele, ce ai abandonat și ce ai lăsat pe pauză.").font(.system(size: 13.5)).lineSpacing(3).foregroundStyle(Color.ink2)
             }
             VStack(spacing: 7) { ForEach(ideas, id: \.1) { k, t in IdeaRow(kind: k, text: t) { chat.send(t) } } }
             Text("Jurnalul și mesajele merg la Claude prin contul tău și consumă din limitele lui.").font(.system(size: 11.5)).foregroundStyle(Color.ink3)

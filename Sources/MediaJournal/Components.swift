@@ -240,6 +240,10 @@ func votesText(_ n: Int) -> String {
     if n >= 10_000 { return plural(Int((Double(n) / 1000).rounded()), "mie", "mii") + " de voturi" }
     return plural(n, "vot", "voturi")
 }
+func notesHint(_ k: MediaKind) -> String {
+    switch k { case .movie, .series, .anime: "Linkuri, detalii, cu cine ai văzut…"; case .game: "Linkuri, detalii, cu cine ai jucat…"; case .manga, .book: "Linkuri, detalii, ediția citită…" }
+}
+func runtimeText(_ i: MediaItem) -> String? { i.runtime.map { runtimeText($0) + (i.kind == .series || i.kind == .anime ? " pe episod" : "") } }
 func scoreText(_ d: Double) -> String { String(format: "%.1f", d).replacingOccurrences(of: ".", with: ",") }
 func runtimeText(_ m: Int) -> String { m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60) min" }
 
@@ -249,7 +253,8 @@ struct PublicScoreLabel: View {
     var body: some View {
         if let s = item.publicScore, let src = item.publicScoreSource {
             ViewThatFits(in: .horizontal) {
-                Text("\(src) \(scoreText(s))").fixedSize()
+                // Numele apare doar la IMDb; celelalte sunt lungi și ar încăpea pe unele carduri și pe altele nu.
+                if src == "IMDb" { Text("\(src) \(scoreText(s))").fixedSize() }
                 Label(scoreText(s), systemImage: "person.2.fill").labelStyle(.titleAndIcon).fixedSize()
             }
             .font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(Color.ink3).lineLimit(1)

@@ -33,7 +33,7 @@ extension Library {
     }
     public func top(_ n: Int, in year: Int?, kind: MediaKind? = nil) -> [MediaItem] {
         Array(items(in: year, kind: kind).filter { $0.rating != nil }.sorted {
-            ($0.rating!, $0.enjoyment ?? 0, $1.title) > ($1.rating!, $1.enjoyment ?? 0, $0.title)
+            ($0.rating!, $0.enjoyment ?? 0, $0.trustedScore ?? 0, $1.title) > ($1.rating!, $1.enjoyment ?? 0, $1.trustedScore ?? 0, $0.title)
         }.prefix(n))
     }
 }

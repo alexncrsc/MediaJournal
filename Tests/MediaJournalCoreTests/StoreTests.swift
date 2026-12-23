@@ -157,4 +157,74 @@ private let day = 86_400.0
         i.opinion = "bun"; #expect(i.hasMyInput)
         i.opinion = ""; i.enjoyment = 7; #expect(i.hasMyInput)
     }
+
+    // MARK: buguri găsite la testare
+    @Test func absurdNumbersAreTamed() throws {
+        #expect(!formatNumber(1e19).isEmpty && !hoursText(1e19).isEmpty && !hoursText(-.infinity).isEmpty)
+        #expect([1, 2, 12, 20, 25, 101, 2.5].map(hoursText) == ["1 oră", "2 ore", "12 ore", "20 de ore", "25 de ore", "101 ore", "2,5 ore"])
+        let d = Data(#"{"kind":"game","title":"A","status":"Ongoing","hours":1e19,"episode":-4}"#.utf8)
+        let i = try LibraryStore.decoder.decode(MediaItem.self, from: d)
+        #expect(i.hours == 1_000_000 && i.episode == 0)
+    }
+    @Test func historySurvivesPlanned() {
+        var i = MediaItem(kind: .movie, title: "A", status: .finished, years: [2024, 2025])
+        let day = Date(timeIntervalSince1970: 1_780_000_000)
+        i.setStatus(.planned, year: 2026, now: day)
+        i.setStatus(.finished, year: 2026, now: day + 90_000)
+        #expect(i.years == [2024, 2025, 2026])
+    }
+    @Test func wrongClickGoesBack() {
+        let day = Date(timeIntervalSince1970: 1_780_000_000)
+        var i = MediaItem(kind: .movie, title: "A", status: .onHold, years: [2024])
+        i.setStatus(.finished, year: 2026, now: day); i.setStatus(.onHold, year: 2026, now: day + 5)
+        #expect(i.years == [2024] && i.finishedAt == nil && i.status == .onHold)
+    }
+    @Test func remakesAreDifferent() {
+        var old = MediaItem(kind: .movie, title: "Dune", status: .finished); old.releaseYear = 1984
+        var book = MediaItem(kind: .book, title: "Dune", status: .finished); book.releaseYear = 1965
+        let l = Library(items: [old, book])
+        #expect(l.find(title: "Dune", kind: .movie, year: 2021) == nil)
+        #expect(l.find(title: "dune", kind: .movie, year: 1985) != nil && l.find(title: "Dune", kind: .movie) != nil)
+        #expect(l.find(title: "Dune", kind: .book, year: 2010) != nil)
+        #expect(Library(items: [MediaItem(kind: .movie, title: "🎬")]).find(title: "🍿", kind: .movie) == nil)
+    }
+    @Test func rematchReplacesPublicDataOnly() {
+        var i = MediaItem(kind: .movie, title: "Dune", status: .finished, rating: 9, years: [2026])
+        i.opinion = "bun"; i.releaseYear = 1984; i.creator = "Vechi"; i.imdbID = "tt1"; i.publicScore = 6.2; i.publicScoreSource = "IMDb"
+        let before = i
+        let r = MetaResult(title: "Dune", year: 2021, sourceURL: "https://en.wikipedia.org/wiki/Dune_(2021_film)", source: "Wikipedia")
+        #expect(r.differs(from: i))
+        r.replace(&i)
+        #expect(i.releaseYear == 2021 && i.creator.isEmpty && i.imdbID == nil && i.publicScore == nil && i.rating == 9 && i.opinion == "bun")
+        #expect(!r.differs(from: i))
+        before.copyPublicData(to: &i)
+        #expect(i == before)
+    }
+    @Test func searchKeepsEveryWord() {
+        #expect(searchKey("The Last of Us").contains(searchKey("the")) && searchKey("’🎬").isEmpty && searchKey("Pokémon & Ș") == "pokemon and s")
+    }
+    @Test func brokenChatsAreKeptAndBackedUp() throws {
+        let s = tempStore(); defer { try? FileManager.default.removeItem(at: s.root) }
+        try s.save(Library()); try Data("[]".utf8).write(to: s.chats)
+        try s.backup()
+        let daily = try FileManager.default.contentsOfDirectory(atPath: s.daily.path)
+        #expect(daily.contains { $0.hasPrefix("conversatii-") } && s.backups().allSatisfy { !$0.lastPathComponent.hasPrefix("conversatii") })
+        try Data("stricat".utf8).write(to: s.chats)
+        try s.setAsideChats()
+        let kept = try FileManager.default.contentsOfDirectory(at: s.root.appending(path: "Backups"), includingPropertiesForKeys: nil).first { $0.lastPathComponent.hasPrefix("conversatii-necitite") }
+        #expect(try String(contentsOf: #require(kept), encoding: .utf8) == "stricat" && !FileManager.default.fileExists(atPath: s.chats.path))
+    }
+    @Test func restoreCanBeReversed() throws {
+        let s = tempStore(); defer { try? FileManager.default.removeItem(at: s.root) }
+        try s.save(Library(items: [MediaItem(kind: .movie, title: "Vechi")])); try s.backup()
+        try s.save(Library(items: [MediaItem(kind: .movie, title: "Nou")]))
+        _ = try s.restore(try #require(s.backups().first))
+        #expect(try s.restore(try #require(s.backups().first)).items.map(\.title) == ["Nou"])
+    }
+    @Test func duplicateIDsAreSeparated() throws {
+        let s = tempStore(); defer { try? FileManager.default.removeItem(at: s.root) }
+        let a = MediaItem(kind: .movie, title: "A")
+        try s.save(Library(items: [a, a]))
+        #expect(Set(try s.load().items.map(\.id)).count == 2)
+    }
 }

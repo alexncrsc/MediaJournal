@@ -19,7 +19,7 @@ import MediaJournalCore
             } catch {
                 if !Task.isCancelled {
                     results = []; busy = false
-                    self.error = (error as? URLError) != nil ? "Nu am internet acum. Poți adăuga manual." : error.localizedDescription
+                    self.error = (error as? URLError) != nil ? "Nu am internet acum. Poți adăuga manual." : "Sursa nu răspunde acum. Încearcă din nou sau adaugă manual."
                 }
             }
         }
@@ -65,15 +65,19 @@ struct AddView: View {
     @State private var lookingUp = false
     @State private var draft = MediaItem(kind: .movie, title: "", status: .finished, years: [AppModel.thisYear])
     @State private var when: Date?
+    @State private var saving = false
     @FocusState private var focus: Bool
 
-    private var existing: MediaItem? { model.library.find(title: draft.title, kind: kind) }
+    private var existing: MediaItem? { model.library.find(title: draft.title, kind: kind, year: pick?.year ?? draft.releaseYear) }
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         Group { if inForm { form } else { searchStep } }
             .frame(width: 760, height: 740).background(Color.bg).foregroundStyle(Color.ink).tint(.gold)
-            .onAppear { if let rec, draft.title.isEmpty { start(rec) }; debug() }
+            .onAppear { if let rec, draft.title.isEmpty { start(rec) } }
+            #if DEBUG
+            .onAppear { debug() }
+            #endif
     }
 
     // MARK: pasul 1
@@ -147,13 +151,13 @@ struct AddView: View {
     private func bucket(_ r: MetaResult?) {
         let title = r?.title ?? trimmed
         guard !title.isEmpty else { return }
-        if let e = model.library.find(title: title, kind: kind) {
+        if let e = model.library.find(title: title, kind: kind, year: r?.year) {
             if e.inBucketList { model.show("„\(e.title)” e deja în bucket list") } else { model.toggleBucket(e.id); model.show("„\(e.title)” e în bucket list") }
         } else {
             var i = MediaItem(kind: kind, title: title, status: .planned, years: [AppModel.thisYear])
             r?.fill(&i)
             model.addKind = kind
-            model.add(i, posters: r?.posters ?? [])
+            model.add(i, posters: r?.posters ?? [], lookup: r != nil || s.results.isEmpty)
             if r != nil { let id = i.id; Task { await model.refresh(id) } }
         }
         dismiss()
@@ -218,10 +222,10 @@ struct AddView: View {
                         Field("Părerea mea") { TextArea(text: $draft.opinion, hint: "Ce ți-a plăcut, ce nu, pentru cine e…", height: 88) }
                         HStack(alignment: .top, spacing: 30) { progress; period }
                         if kind == .game { platforms }
-                        Field("Observații") { TextArea(text: $draft.notes, hint: "Linkuri, detalii, cu cine ai văzut…", height: 58) }
+                        Field("Observații") { TextArea(text: $draft.notes, hint: notesHint(kind), height: 58) }
                     }.padding(.horizontal, 28).padding(.bottom, 26)
                 }
-            }.defaultScrollAnchor(DebugOpen.anchor)
+            }.debugAnchor()
             footer
         }
     }
@@ -280,12 +284,14 @@ struct AddView: View {
         switch kind {
         case .series: Field("Progres") { HStack(spacing: 12) { NumberField(label: "Sezon", value: $draft.season); NumberField(label: "Episod", value: $draft.episode) } }
         case .anime: Field("Progres") { NumberField(label: "Episod", value: $draft.episode) }
-        case .manga: Field("Progres") { NumberField(label: "Capitol", value: $draft.chapter) }
-        case .book: Field("Progres") { NumberField(label: "Pagina", value: $draft.page) }
+        case .manga: HStack(alignment: .top, spacing: 14) { Field("Progres") { NumberField(label: "Capitol", value: $draft.chapter) }; volume }
+        case .book: HStack(alignment: .top, spacing: 14) { Field("Progres") { NumberField(label: "Pagina", value: $draft.page) }; volume }
         case .game: Field("Progres") { HoursField(value: $draft.hours) }
         case .movie: EmptyView()
         }
     }
+
+    private var volume: some View { Field("Serie / Volum") { TextField("ex. Dune #1", text: $draft.volume).fieldStyle() } }
 
     private var period: some View {
         Field(draft.status == .ongoing ? "Când ai început" : draft.status == .planned ? "Pentru anul" : "Când") {
@@ -336,6 +342,9 @@ struct AddView: View {
     }
 
     private func save() {
+        // ⌘Enter apăsat de mai multe ori adaugă o singură dată.
+        guard !saving else { return }
+        saving = true
         // Câmpurile cu numere și genuri se salvează la pierderea focusului.
         NSApp.keyWindow?.makeFirstResponder(nil)
         DispatchQueue.main.async {
@@ -350,13 +359,14 @@ struct AddView: View {
             }
             pick?.fill(&i)
             model.addKind = kind
-            model.add(i, posters: pick?.posters ?? [])
+            model.add(i, posters: pick?.posters ?? [], lookup: pick != nil || s.results.isEmpty)
             // Imaginea lată și ce nu a apucat să se încarce vin după salvare.
             if pick != nil { let id = i.id; Task { await model.refresh(id) } }
             dismiss()
         }
     }
 
+    #if DEBUG
     /// Etape pentru capturi: addq:titlu, addpick:titlu, addmanual:titlu, adderror:titlu.
     private func debug() {
         guard let d = DebugOpen.add else { return }
@@ -372,6 +382,7 @@ struct AddView: View {
             }
         }
     }
+    #endif
 }
 
 /// Imaginea lată de la distanță; fără ea, posterul estompat.
@@ -444,9 +455,9 @@ struct PosterPicker: View {
                         Button {
                             saving = true
                             Task {
-                                let ok = await model.setPoster(item.id, r.posters)
+                                let ok = await model.rematch(item.id, r)
                                 saving = false
-                                if ok { model.update(item.id) { r.fill(&$0) }; dismiss() } else { s.error = "Nu am putut descărca imaginea." }
+                                if ok { dismiss() } else { s.error = "Nu am putut descărca imaginea." }
                             }
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {

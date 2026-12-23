@@ -38,7 +38,7 @@ Din meniul File restaurezi un backup sau exporți în CSV (pentru Excel) ori JSO
 ## Chatul
 Folosește Claude Code cu contul în care ești logat, fără cheie API, și consumă din limitele contului. Dacă nu ești logat, rulează `claude` în Terminal, apoi `/login`.
 
-La fiecare mesaj pleacă la Claude conversația și jurnalul: titluri, note, păreri, observații, statusuri și ani. Claude poate căuta pe web, dar nu are acces la fișierele, comenzile sau setările tale. Când pornești tu completarea posterelor, titlurile fără poster merg și ele la Claude, pentru corectare.
+La fiecare mesaj pleacă la Claude conversația și jurnalul: titluri, note, păreri, observații, statusuri, ani, genuri, platformă, autor, serie și progres. Claude poate căuta pe web, dar nu are acces la fișierele, comenzile sau setările tale. Când pornești tu completarea posterelor, titlurile fără poster merg și ele la Claude, cu categoria, autorul și platforma, pentru corectare.
 
 ## Sursele datelor
 Toate merg fără cont și primesc doar titlul căutat (la cărți și autorul) sau ID-ul lui:

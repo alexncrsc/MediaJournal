@@ -25,9 +25,13 @@ public struct Library: Codable, Sendable, Equatable {
         return items.filter(\.inBucketList).sorted { (when($0), $1.title) > (when($1), $0.title) }
     }
 
-    public func find(title: String, kind: MediaKind) -> MediaItem? {
-        let t = normalizedTitle(title)
-        return items.first { $0.kind == kind && normalizedTitle($0.title) == t }
+    /// Același titlu, aceeași categorie. Un remake, adică alt an de lansare, este altă operă;
+    /// la cărți și manga anul ține de ediție, deci nu contează.
+    public func find(title: String, kind: MediaKind, year: Int? = nil) -> MediaItem? {
+        let t = normalizedTitle(title), raw = title.trimmingCharacters(in: .whitespaces)
+        let same = items.filter { $0.kind == kind && (t.isEmpty ? $0.title == raw : normalizedTitle($0.title) == t) }
+        guard let year, kind != .book, kind != .manga else { return same.first }
+        return same.first { $0.releaseYear == year } ?? same.first { $0.releaseYear.map { abs($0 - year) <= 1 } ?? true }
     }
 }
 
@@ -84,7 +88,7 @@ public struct LibraryStore: Sendable {
     }
 
     public static func read(_ url: URL) throws -> Library {
-        let lib: Library
+        var lib: Library
         do {
             let data = try Data(contentsOf: url)
             struct V: Decodable { var version: Int }
@@ -93,6 +97,8 @@ public struct LibraryStore: Sendable {
             }
             lib = try decoder.decode(Library.self, from: data)
         } catch let e as StoreError { throw e } catch { throw StoreError.unreadable(StoreError.reason(error)) }
+        var seen = Set<UUID>()
+        for i in lib.items.indices where !seen.insert(lib.items[i].id).inserted { lib.items[i].id = UUID() }
         return lib
     }
 
@@ -107,6 +113,7 @@ public struct LibraryStore: Sendable {
     /// O copie pe zi (ultimele 30) și una pe lună, păstrată permanent. Doar fișiere care se pot citi.
     public func backup(now: Date = Date()) throws {
         let fm = FileManager.default
+        try? backupChats(now: now)
         guard fm.fileExists(atPath: file.path) else { return }
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"; let day = daily.appending(path: "library-\(f.string(from: now)).json")
@@ -120,12 +127,29 @@ public struct LibraryStore: Sendable {
         for old in Self.json(in: daily).dropFirst(Self.keepDaily) { try? fm.removeItem(at: old) }
     }
 
-    static func json(in dir: URL) -> [URL] {
+    public var chats: URL { root.appending(path: "conversatii.json") }
+    /// Conversațiile: o copie pe zi, ultimele 30.
+    private func backupChats(now: Date) throws {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        let fm = FileManager.default, dst = daily.appending(path: "conversatii-\(f.string(from: now)).json")
+        guard fm.fileExists(atPath: chats.path), !fm.fileExists(atPath: dst.path) else { return }
+        try fm.createDirectory(at: daily, withIntermediateDirectories: true)
+        try fm.copyItem(at: chats, to: dst)
+        for old in Self.json(in: daily, prefix: "conversatii-").dropFirst(Self.keepDaily) { try? fm.removeItem(at: old) }
+    }
+    /// Mută deoparte un fișier de conversații care nu se poate citi, ca următorul mesaj să nu-l suprascrie.
+    public func setAsideChats(now: Date = Date()) throws {
+        let dst = root.appending(path: "Backups/conversatii-necitite-\(Int(now.timeIntervalSince1970))-\(UUID().uuidString.prefix(4)).json")
+        try FileManager.default.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: chats, to: dst)
+    }
+
+    static func json(in dir: URL, prefix: String = "library-") -> [URL] {
         ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.lastPathComponent.hasPrefix("library-") && $0.pathExtension == "json" }
+            .filter { $0.lastPathComponent.hasPrefix(prefix) && $0.pathExtension == "json" }
             .sorted { $0.lastPathComponent > $1.lastPathComponent }
     }
-    public func backups() -> [URL] { Self.json(in: daily) + Self.json(in: monthly) }
+    public func backups() -> [URL] { Self.json(in: root.appending(path: "Backups"), prefix: "inainte-de-restaurare-") + Self.json(in: daily) + Self.json(in: monthly) }
 
     /// Pune deoparte fișierul curent, apoi scrie copia aleasă.
     public func restore(_ url: URL, now: Date = Date()) throws -> Library {

@@ -59,6 +59,21 @@ public struct Proposal: Codable, Identifiable, Sendable, Equatable {
 }
 
 extension MetaResult {
+    /// Este altă operă decât cea legată acum de titlu.
+    public func differs(from item: MediaItem) -> Bool {
+        if let u = sourceURL, u == item.sourceURL { return false }
+        if normalizedTitle(title) != normalizedTitle(item.title) { return true }
+        if item.kind != .book, item.kind != .manga, let a = year, let b = item.releaseYear { return a != b }
+        return false
+    }
+    /// Leagă titlul de altă operă: datele publice vechi pleacă, ale tale rămân.
+    public func replace(_ item: inout MediaItem) {
+        item.releaseYear = nil; item.genres = []; item.summary = ""; item.creator = ""; item.sourceURL = nil; item.imdbID = nil
+        item.runtime = nil; item.cast = []; item.backdropURL = nil; item.backdropFile = nil
+        item.publicScore = nil; item.publicScoreSource = nil; item.publicVotes = nil
+        if item.kind != .series { item.total = nil }
+        fill(&item)
+    }
     /// Completează doar ce lipsește; notele și textele tale nu se schimbă.
     public func fill(_ item: inout MediaItem) {
         if item.releaseYear == nil { item.releaseYear = year }
@@ -74,5 +89,15 @@ extension MetaResult {
         if item.posterURL == nil, item.posterFile == nil { item.posterURL = posters.first }
         // Doar scorul public se actualizează, mereu împreună cu sursa lui.
         if let s = publicScore { item.publicScore = s; item.publicScoreSource = publicScoreSource; item.publicVotes = publicVotes }
+    }
+}
+
+extension MediaItem {
+    /// Pune înapoi datele publice de dinainte, fără să atingă notele, statusul sau progresul de acum.
+    public func copyPublicData(to o: inout MediaItem) {
+        o.releaseYear = releaseYear; o.genres = genres; o.summary = summary; o.creator = creator; o.sourceURL = sourceURL; o.imdbID = imdbID
+        o.runtime = runtime; o.cast = cast; o.backdropURL = backdropURL; o.backdropFile = backdropFile; o.total = total
+        o.publicScore = publicScore; o.publicScoreSource = publicScoreSource; o.publicVotes = publicVotes
+        o.posterURL = posterURL; o.posterFile = posterFile
     }
 }

@@ -9,6 +9,8 @@ struct Toast: Identifiable {
     let id = UUID()
     var text: String
     var undo: (() -> Void)?
+    /// Câte titluri șterse se întorc cu „Anulează”.
+    var deleted = 0
 }
 
 @MainActor
@@ -16,7 +18,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var library = Library()
     @Published var loadError: String?
     @Published var saveError: String?
-    @Published var section: Section = .home { didSet { if oldValue != section { openID = nil } } }
+    @Published var section: Section = .home { didSet { if oldValue != section { openID = nil; search = "" } } }
     @Published var openID: UUID?
     @Published var year: Int?
     @Published var search = ""
@@ -38,7 +40,10 @@ final class AppModel: ObservableObject {
     let metadata: MetadataService
     lazy var chat = ChatModel(app: self)
     private var saveTask: Task<Void, Never>?
+    private var saveFailed = false
     private var dirty = false
+    private var knownYear = thisYear
+    var unsaved: Bool { dirty && loadError == nil }
     private var reviewTask: Task<Void, Never>?
     /// Ultima cerere de poster pentru fiecare titlu; o descărcare mai veche nu o mai poate înlocui.
     private var posterRequest: [UUID: UUID] = [:]
@@ -74,18 +79,20 @@ final class AppModel: ObservableObject {
             loadError = nil
             try? store.backup()
             rollover()
-            if let d = try? Data(contentsOf: proposalsFile), let p = try? LibraryStore.decoder.decode([Proposal].self, from: d) {
-                proposals = p.filter { p in library.items.contains { $0.id == p.id } }
-            }
+            loadProposals()
         } catch { loadError = error.localizedDescription }
+    }
+    private func loadProposals() {
+        guard let d = try? Data(contentsOf: proposalsFile), let p = try? LibraryStore.decoder.decode([Proposal].self, from: d) else { return }
+        proposals = p.filter { p in library.items.contains { $0.id == p.id } }
+        sortProposals()
     }
 
     private func rollover() {
         let now = Self.thisYear
-        if library.rollover(to: now) > 0 {
-            scheduleSave()
-            if year == now - 1 { year = now }
-        }
+        if library.rollover(to: now) > 0 { scheduleSave() }
+        if year == knownYear, now > knownYear { year = now }
+        knownYear = now
     }
 
     func restore(_ url: URL) {
@@ -95,7 +102,7 @@ final class AppModel: ObservableObject {
             saveTask?.cancel(); dirty = false
             library = restored
             loadError = nil; openID = nil
-            rollover()
+            rollover(); loadProposals()
             show("Backup restaurat")
         } catch { saveError = error.localizedDescription }
     }
@@ -112,8 +119,19 @@ final class AppModel: ObservableObject {
     /// Nu scrie niciodată peste un fișier care nu s-a putut citi.
     func flush() {
         guard dirty, loadError == nil else { return }
-        do { try store.save(library); dirty = false; saveError = nil }
-        catch { saveError = "Nu am putut salva: \(error.localizedDescription)" }
+        saveTask?.cancel()
+        do {
+            try store.save(library); dirty = false; saveError = nil
+            if saveFailed { saveFailed = false; show("Salvarea merge din nou") }
+        } catch {
+            // Alerta apare o dată; apoi încerc singur până reușește.
+            if !saveFailed { saveError = "Nu am putut salva jurnalul. Verifică spațiul de pe disc. Încerc din nou la câteva secunde; nu închide aplicația până atunci." }
+            saveFailed = true
+            saveTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                if !Task.isCancelled { self?.flush() }
+            }
+        }
     }
 
     func item(_ id: UUID?) -> MediaItem? { id.flatMap { i in library.items.first { $0.id == i } } }
@@ -123,21 +141,29 @@ final class AppModel: ObservableObject {
         guard let i = library.items.firstIndex(where: { $0.id == id }) else { return }
         var copy = library.items[i]
         change(&copy)
+        copy.sanitize()
         guard copy != library.items[i] else { return }
         copy.updatedAt = touch ? Date() : library.items[i].updatedAt
+        // Ai scris alt titlu: propunerea era pentru cel vechi.
+        if touch, copy.title != library.items[i].title, proposals.contains(where: { $0.id == id }) {
+            proposals.removeAll { $0.id == id }; saveProposals()
+        }
         library.items[i] = copy
         scheduleSave()
     }
 
-    func add(_ item: MediaItem, posters: [String] = []) {
+    /// `lookup: false` când ai refuzat rezultatele găsite: nu completează singur cu altă operă.
+    func add(_ new: MediaItem, posters: [String] = [], lookup: Bool = true) {
         guard loadError == nil else { saveError = "Jurnalul nu este deschis, așa că nu pot adăuga. Restaurează întâi un backup."; return }
+        var item = new
+        item.sanitize()
         library.items.append(item)
         scheduleSave()
         show("„\(item.title)” este în jurnal")
         Task {
             if !posters.isEmpty { await setPoster(item.id, posters) } else { await loadBackdrop(item.id) }
             // Adăugat din chat sau manual: aduce singur posterul, scorul și detaliile lipsă.
-            if let now = self.item(item.id), now.publicScore == nil || now.sourceURL == nil || now.posterFile == nil { await refresh(item.id) }
+            if lookup, let now = self.item(item.id), now.publicScore == nil || now.sourceURL == nil || now.posterFile == nil { await refresh(item.id) }
         }
     }
 
@@ -148,7 +174,11 @@ final class AppModel: ObservableObject {
         proposals.removeAll { $0.id == id }
         if openID == id { openID = nil }
         scheduleSave(); saveProposals()
-        show("Am șters „\(old.title)”") { [weak self] in
+        // Ștergerile una după alta se întorc toate cu un singur „Anulează”.
+        let earlier = toast.flatMap { $0.deleted > 0 ? $0 : nil }
+        let n = 1 + (earlier?.deleted ?? 0)
+        show(n == 1 ? "Am șters „\(old.title)”" : "Am șters \(plural(n, "titlu", "titluri"))", deleted: n) { [weak self] in
+            defer { earlier?.undo?() }
             guard let self, item(id) == nil else { return }
             library.items.insert(old, at: min(i, library.items.count))
             proposals += waiting; sortProposals(); saveProposals()
@@ -162,9 +192,10 @@ final class AppModel: ObservableObject {
         guard let i = item(id) else { return }
         if i.status == .planned {
             guard i.hasMyInput else { delete(id); return }
+            // Fără `before`: la întoarcere pun eu statusul vechi.
             update(id) { $0.setStatus(.onHold, year: Calendar.current.component(.year, from: Date())); $0.wantsAgain = false }
             show("„\(i.title)” a trecut pe On Hold, ca să nu pierzi ce ai scris") { [weak self] in
-                self?.update(id) { $0.status = i.status; $0.wantsAgain = i.wantsAgain }
+                self?.update(id) { $0.status = i.status; $0.wantsAgain = i.wantsAgain; $0.before = i.before; $0.began = i.began }
             }
             return
         }
@@ -172,8 +203,8 @@ final class AppModel: ObservableObject {
         show(i.wantsAgain ? "Scos din bucket list" : "„\(i.title)” este în bucket list")
     }
 
-    func show(_ text: String, undo: (() -> Void)? = nil) {
-        let t = Toast(text: text, undo: undo)
+    func show(_ text: String, deleted: Int = 0, undo: (() -> Void)? = nil) {
+        let t = Toast(text: text, undo: undo, deleted: deleted)
         withAnimation(.snappy) { toast = t }
         Task {
             try? await Task.sleep(for: .seconds(undo == nil ? 2.5 : 7))
@@ -213,6 +244,23 @@ final class AppModel: ObservableObject {
         update(id) { $0.posterFile = f; $0.posterURL = nil }
     }
 
+    /// Alegi alt rezultat pentru titlu. Dacă e altă operă, datele publice o urmează; notele tale rămân.
+    func rematch(_ id: UUID, _ r: MetaResult) async -> Bool {
+        guard let old = item(id), await setPoster(id, r.posters) else { return false }
+        guard r.differs(from: old) else { update(id) { r.fill(&$0) }; return true }
+        update(id) { r.replace(&$0) }
+        show("Poster și date: \(r.title)\(r.year.map { " (\($0))" } ?? "")") { [weak self] in
+            self?.posterRequest[id] = UUID()
+            self?.update(id) { now in
+                var back = now
+                old.copyPublicData(to: &back)
+                now = back
+            }
+        }
+        Task { await refresh(id) }
+        return true
+    }
+
     private func loadBackdrop(_ id: UUID, _ more: [String] = []) async {
         guard let i = item(id), i.backdropFile.map({ !exists($0) }) ?? true else { return }
         let urls = [i.backdropURL].compactMap { $0 } + more
@@ -236,6 +284,8 @@ final class AppModel: ObservableObject {
         }
         guard let base else { return }
         let m = await metadata.details(for: base, kind: i.kind)
+        // Între timp poate ai ales altă operă sau ai schimbat categoria.
+        guard let now = item(id), now.sourceURL == i.sourceURL, now.kind == i.kind else { return }
         update(id, touch: false) { m.fill(&$0) }
         if item(id)?.posterFile == nil, loadingPosters[id, default: 0] == 0, !m.posters.isEmpty { await setPoster(id, m.posters) }
         await loadBackdrop(id, m.backdrops)
@@ -289,17 +339,22 @@ final class AppModel: ObservableObject {
 
     private func findPosters(_ list: [Proposal]) async {
         var done = 0
+        let titles = Dictionary(library.items.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
         reviewState = .posters(0, list.count)
         await withTaskGroup(of: Proposal.self) { g in
             var it = list.makeIterator()
             @MainActor func next() {
-                guard let p = it.next(), let item = item(p.id) else { return }
-                g.addTask { [metadata] in await p.resolved(for: item, with: metadata) }
+                while let p = it.next() {
+                    guard let item = item(p.id) else { done += 1; continue }
+                    g.addTask { [metadata] in await p.resolved(for: item, with: metadata) }
+                    return
+                }
             }
             for _ in 0..<4 { next() }
             for await p in g {
                 done += 1
-                if item(p.id) != nil { proposals.append(p) }
+                // Se salvează pe rând, ca o închidere la mijloc să nu piardă ce s-a găsit.
+                if let i = item(p.id), i.title == titles[p.id] { proposals.append(p); saveProposals() }
                 reviewState = .posters(done, list.count)
                 next()
             }
@@ -310,7 +365,7 @@ final class AppModel: ObservableObject {
     }
 
     private func sortProposals() {
-        let order = Dictionary(uniqueKeysWithValues: library.items.enumerated().map { ($1.id, $0) })
+        let order = Dictionary(library.items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         proposals.sort { (order[$0.id] ?? 0) < (order[$1.id] ?? 0) }
     }
 
@@ -321,13 +376,13 @@ final class AppModel: ObservableObject {
 
     func accept(_ list: [Proposal]) {
         for p in list {
-            update(p.id) { p.apply(to: &$0) }
             proposals.removeAll { $0.id == p.id }
+            update(p.id) { p.apply(to: &$0) }
         }
         saveProposals()
         Task {
             await withTaskGroup(of: Void.self) { g in
-                var it = list.filter { $0.meta != nil }.makeIterator()
+                var it = list.filter { p in p.meta != nil && item(p.id)?.posterFile == nil }.makeIterator()
                 func next() { if let p = it.next() { g.addTask { await self.setPoster(p.id, p.meta!.posters) } } }
                 for _ in 0..<4 { next() }
                 for await _ in g { next() }
