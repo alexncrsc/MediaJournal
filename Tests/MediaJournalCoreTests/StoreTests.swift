@@ -155,7 +155,7 @@ private let day = 86_400.0
         var i = MediaItem(kind: .movie, title: "A", status: .planned, years: [2026])
         i.opinion = " \n"; #expect(!i.hasMyInput)
         i.opinion = "bun"; #expect(i.hasMyInput)
-        i.opinion = ""; i.enjoyment = 7; #expect(i.hasMyInput)
+        i.opinion = ""; i.rating = 7; #expect(i.hasMyInput)
     }
 
     // MARK: buguri găsite la testare

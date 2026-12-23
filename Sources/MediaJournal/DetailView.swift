@@ -78,10 +78,7 @@ struct DetailView: View {
                 credits
                 Rectangle().fill(Color.line).frame(height: 1)
                 Field("Status") { StatusPicker(kind: item.kind, value: item.status) { s in model.update(item.id) { $0.setStatus(s, year: AppModel.thisYear) } } }
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 30) { ratings }
-                    VStack(alignment: .leading, spacing: 20) { ratings }
-                }
+                Field("Nota mea / 10") { RatingPicker(value: bind(\.rating)) }
                 progress
                 Field("Părerea mea") { TextArea(text: bind(\.opinion), hint: "Ce ți-a plăcut, ce nu… Chatul ține cont de asta.", height: 100) }
                 Field("Observații") { TextArea(text: bind(\.notes), hint: notesHint(item.kind), height: 64) }
@@ -99,11 +96,6 @@ struct DetailView: View {
     @ViewBuilder private var scores: some View {
         ScorePair(mine: item.rating, score: item.publicScore, source: item.publicScoreSource, votes: item.publicVotes)
         Button { model.toggleBucket(item.id) } label: { Label(item.bucketLabel, systemImage: item.inBucketList ? "bookmark.fill" : "bookmark").frame(height: 24) }.buttonStyle(PillButton()).fixedSize()
-    }
-
-    @ViewBuilder private var ratings: some View {
-        Field("Nota mea / 10") { RatingPicker(value: bind(\.rating)) }
-        Field("Plăcere / 5") { RatingPicker(value: bind(\.enjoyment), max: 5, symbol: "heart").frame(height: 32) }
     }
 
     private var header: some View {

@@ -215,10 +215,7 @@ struct AddView: View {
                             draft.status = st
                             if st == .planned { when = nil } else if when == nil, draft.years.first == AppModel.thisYear { when = Date() }
                         } }
-                        HStack(alignment: .top, spacing: 30) {
-                            Field("Nota mea / 10") { RatingPicker(value: $draft.rating) }
-                            Field("Plăcere / 5") { RatingPicker(value: $draft.enjoyment, max: 5, symbol: "heart").frame(height: 32) }
-                        }
+                        Field("Nota mea / 10") { RatingPicker(value: $draft.rating) }
                         Field("Părerea mea") { TextArea(text: $draft.opinion, hint: "Ce ți-a plăcut, ce nu, pentru cine e…", height: 88) }
                         HStack(alignment: .top, spacing: 30) { progress; period }
                         if kind == .game { platforms }
@@ -377,7 +374,7 @@ struct AddView: View {
         if d.stage == "addpick" {
             Task {
                 for _ in 0..<60 where s.results.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
-                if let r = s.results.first { choose(r); draft.rating = 9; draft.enjoyment = 4; draft.opinion = "M-a ținut lipit de scaun până la final." }
+                if let r = s.results.first { choose(r); draft.rating = 9; draft.opinion = "M-a ținut lipit de scaun până la final." }
                 if DebugOpen.save { save() }
             }
         }

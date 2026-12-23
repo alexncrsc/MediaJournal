@@ -169,9 +169,9 @@ public struct LibraryStore: Sendable {
 
     public static func csv(_ lib: Library) -> String {
         func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        var rows = [["Categorie", "Titlu", "Status", "Notă /10", "Plăcere /5", "Părerea mea", "Observații", "Gen", "Platformă", "Autor", "Serie / Volum", "Sezon", "Episod", "Capitol", "Pagină", "Ore", "Ani", "An lansare", "Scor public /10", "Sursa scorului", "Bucket list"]]
+        var rows = [["Categorie", "Titlu", "Status", "Notă /10", "Părerea mea", "Observații", "Gen", "Platformă", "Autor", "Serie / Volum", "Sezon", "Episod", "Capitol", "Pagină", "Ore", "Ani", "An lansare", "Scor public /10", "Sursa scorului", "Bucket list"]]
         for i in lib.items {
-            rows.append([i.kind.label, i.title, i.status.rawValue, i.rating.map(formatNumber) ?? "", i.enjoyment.map(formatNumber) ?? "",
+            rows.append([i.kind.label, i.title, i.status.rawValue, i.rating.map(formatNumber) ?? "",
                          i.opinion, i.notes, i.genres.joined(separator: ", "), i.platform, i.creator, i.volume,
                          i.season.map(String.init) ?? "", i.episode.map(String.init) ?? "", i.chapter.map(String.init) ?? "",
                          i.page.map(String.init) ?? "", i.hours.map(formatNumber) ?? "", i.years.map(String.init).joined(separator: ", "),

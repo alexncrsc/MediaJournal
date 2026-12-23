@@ -11,7 +11,7 @@ Pune aplicația în `/Applications` și o scurtătură pe Desktop. Are nevoie de
 ## Ce face
 - **Acasă:** ce ai în curs, cifrele anului, top 10 și ultimele adăugate.
 - **Bibliotecă:** postere sau listă, cu căutare, filtre și sortare.
-- **Fișa titlului:** status, notă din 10, plăcere din 5, părerea ta, progres și ani, alături de scorul public (IMDb sau altă sursă, afișată cu numele ei).
+- **Fișa titlului:** status, notă din 10, părerea ta, progres și ani, alături de scorul public (IMDb sau altă sursă, afișată cu numele ei).
 - **Adăugare:** scrii titlul, alegi rezultatul, iar posterul și datele se completează de pe net.
 - **Ani:** fiecare an are retrospectiva lui. Ce este Ongoing trece singur în anul nou.
 - **Chat:** recomandări de la cel mai nou Claude Sonnet. Din fiecare card pui titlul în bucket list sau, dacă l-ai văzut deja, îi dai notă pe loc.

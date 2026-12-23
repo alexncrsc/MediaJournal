@@ -35,7 +35,7 @@ def main():
                   "opinion": text(c.get("Părerea mea")), "notes": text(c.get("Observații") or c.get("Surse / Observații")),
                   "genres": [g.strip() for g in text(c.get("Gen")).split(",") if g.strip()],
                   "platform": text(c.get("Platformă")), "creator": text(c.get("Autor")), "volume": text(c.get("Serie / Volum"))}
-            for key, col in (("rating", "Notă /10"), ("enjoyment", "Plăcere /5")):
+            for key, col in (("rating", "Notă /10"),):
                 if c.get(col) is not None:
                     it[key] = float(c[col])
             for key, col in (("season", "Sezon curent"), ("episode", "Episoade văzute"), ("chapter", "Capitole citite"), ("page", "Pagini citite")):

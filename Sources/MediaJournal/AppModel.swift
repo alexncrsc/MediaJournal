@@ -186,7 +186,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Planned iese din jurnal (cu Anulează), dar cu notă, plăcere sau părere trece pe On Hold.
+    /// Planned iese din jurnal (cu Anulează), dar cu notă, părere sau progres trece pe On Hold.
     /// Restul titlurilor își păstrează statusul și nota.
     func toggleBucket(_ id: UUID) {
         guard let i = item(id) else { return }

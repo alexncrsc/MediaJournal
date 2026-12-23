@@ -23,7 +23,7 @@ struct RecapView: View {
                         StatTile(value: "\(s.tens)", label: "Note de 10", delta: delta(s.tens, prev?.tens))
                         StatTile(value: "\(s.dropped)", label: "Abandonate", delta: delta(s.dropped, prev?.dropped))
                     }
-                    if let best = model.library.top(1, in: model.year).first { bestCard(best, tied: items.filter { $0.rating == best.rating && $0.enjoyment == best.enjoyment }.count) }
+                    if let best = model.library.top(1, in: model.year).first { bestCard(best, tied: items.filter { $0.rating == best.rating }.count) }
                     HStack(alignment: .top, spacing: 14) {
                         panel("Cum ai dat notele", "\(plural(s.rated, "titlu evaluat", "titluri evaluate"))") { RatingChart(stats: s) }
                         panel("Pe categorii", "câte titluri") {
@@ -83,7 +83,6 @@ struct RecapView: View {
                     Text(tied > 1 ? "Unul dintre cele \(plural(tied, "titlu", "titluri")) de pe primul loc" : model.year == nil ? "Preferatul din toți anii" : "Titlul anului").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.gold)
                     Text(i.title).font(.display(30)).lineLimit(2)
                     Text(i.opinion.isEmpty ? "\(i.kind.singular), nota \(i.rating.map(formatNumber) ?? "–")" : "„\(i.opinion)”").font(.system(size: 13.5)).foregroundStyle(Color.ink2).lineLimit(2)
-                    if tied > 1 { Text("Dă inimi la Plăcere ca să rămână unul singur.").font(.system(size: 12)).foregroundStyle(Color.ink3) }
                 }
                 Spacer()
             }.padding(20).cardStyle().contentShape(Rectangle())

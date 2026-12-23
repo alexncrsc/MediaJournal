@@ -52,7 +52,6 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
     public var title: String
     public var status: Status
     public var rating: Double?
-    public var enjoyment: Double?
     public var opinion = ""
     public var notes = ""
     public var genres: [String] = []
@@ -108,7 +107,6 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
         status = try c.decode(Status.self, forKey: .status)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         rating = try c.decodeIfPresent(Double.self, forKey: .rating)
-        enjoyment = try c.decodeIfPresent(Double.self, forKey: .enjoyment)
         opinion = try c.decodeIfPresent(String.self, forKey: .opinion) ?? ""
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
         genres = try c.decodeIfPresent([String].self, forKey: .genres) ?? []
@@ -151,7 +149,6 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
         season = cap(season); episode = cap(episode); chapter = cap(chapter); page = cap(page); total = cap(total)
         if let h = hours { hours = h.isFinite ? min(max(h, 0), 1_000_000) : nil }
         if let r = rating { rating = r.isFinite ? min(max(r, 0), 10) : nil }
-        if let e = enjoyment { enjoyment = e.isFinite ? min(max(e, 0), 10) : nil }
         if let y = releaseYear, !(-4000...3000).contains(y) { releaseYear = nil }
     }
 
@@ -161,7 +158,7 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
 
     /// Are ceva scris de tine, deci nu se șterge fără să ceri asta.
     public var hasMyInput: Bool {
-        rating != nil || enjoyment != nil || season != nil || episode != nil || chapter != nil || page != nil || hours != nil
+        rating != nil || season != nil || episode != nil || chapter != nil || page != nil || hours != nil
             || !opinion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !(notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || notes.hasPrefix(Self.chatNote))
     }

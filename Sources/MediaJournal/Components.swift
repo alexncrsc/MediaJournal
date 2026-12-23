@@ -78,30 +78,23 @@ struct ItemMenu: View {
 
 struct RatingPicker: View {
     @Binding var value: Double?
-    var max = 10
-    var symbol: String?
     @State private var hover: Int?
     var body: some View {
-        HStack(spacing: max == 10 ? 4 : 6) {
-            ForEach(1...max, id: \.self) { n in
+        HStack(spacing: 4) {
+            ForEach(1...10, id: \.self) { n in
                 let on = Double(n) <= Double(hover ?? Int((value ?? 0).rounded(.up)))
                 Button { value = value == Double(n) ? nil : Double(n) } label: {
-                    Group {
-                        if let symbol { Image(systemName: on ? symbol + ".fill" : symbol).font(.system(size: 19)).foregroundStyle(on ? Color(hex: 0xF0567A) : Color.ink3) }
-                        else {
-                            Text("\(n)").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(on ? Color(hex: 0x1B1405) : Color.ink2)
-                                .frame(width: 30, height: 32).background(RoundedRectangle(cornerRadius: 8).fill(on ? Color(hex: 0xF6BD4A) : Color.cardHover))
-                        }
-                    }.contentShape(Rectangle())
+                    Text("\(n)").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(on ? Color(hex: 0x1B1405) : Color.ink2)
+                        .frame(width: 30, height: 32).background(RoundedRectangle(cornerRadius: 8).fill(on ? Color(hex: 0xF6BD4A) : Color.cardHover)).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).onHover { hover = $0 ? n : nil }.accessibilityLabel("\(n) din \(max)")
+                .buttonStyle(.plain).onHover { hover = $0 ? n : nil }.accessibilityLabel("\(n) din 10")
             }
             Text(value.map(formatNumber) ?? " ").font(.display(20)).foregroundStyle(Color.ink).padding(.leading, 6).monospacedDigit().frame(minWidth: 34, alignment: .leading)
         }
         .modifier(KeyFocus { k in
             switch k {
-            case .step(let d): value = min(Double(max), Swift.max(1, (value ?? 0) + Double(d)))
-            case .digit(let n): let v = n == 0 ? 10 : n; if v <= max { value = Double(v) }
+            case .step(let d): value = min(10, max(1, (value ?? 0) + Double(d)))
+            case .digit(let n): value = Double(n == 0 ? 10 : n)
             case .clear: value = nil
             }
         })
