@@ -82,7 +82,6 @@ struct DetailView: View {
                 progress
                 Field("Părerea mea") { TextArea(text: bind(\.opinion), hint: "Ce ți-a plăcut, ce nu… Chatul ține cont de asta.", height: 100) }
                 Field("Observații") { TextArea(text: bind(\.notes), hint: notesHint(item.kind), height: 64) }
-                details
                 yearsBlock
                 HStack {
                     if let s = item.sourceURL, let u = URL(string: s) { Link("Vezi sursa", destination: u).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.ink2) }
@@ -150,26 +149,8 @@ struct DetailView: View {
         }
     }
 
-    private var details: some View {
-        Field("Detalii") {
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 9) {
-                GridRow { labeled("Gen") { CommaField(values: bind(\.genres)) }; labeled("An lansare") { TextField("–", value: bind(\.releaseYear), format: .number.grouping(.never)).fieldStyle() } }
-                GridRow {
-                    labeled(creatorLabel(item.kind)) { TextField("–", text: bind(\.creator)).fieldStyle() }
-                    if item.kind == .game { labeled("Platformă") { TextField("PC, PS5…", text: bind(\.platform)).fieldStyle() } }
-                    if item.kind == .book || item.kind == .manga { labeled("Serie / Volum") { TextField("–", text: bind(\.volume)).fieldStyle() } }
-                }
-                GridRow { date("Început", bind(\.startedAt)); date("Terminat", bind(\.finishedAt)) }
-            }
-        }
-    }
-    private func labeled<C: View>(_ l: String, @ViewBuilder _ c: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 4) { Text(l).font(.system(size: 11.5)).foregroundStyle(Color.ink3); c() }.frame(maxWidth: 300, alignment: .leading)
-    }
-    private func date(_ l: String, _ b: Binding<Date?>) -> some View { labeled(l) { OptionalDate(label: l, date: b) } }
-
     private var yearsBlock: some View {
-        Field("Ani în jurnal") {
+        Field(item.years.count > 1 ? "Anii" : "Anul") {
             Flow {
                 ForEach(item.years, id: \.self) { y in
                     HStack(spacing: 6) {
@@ -203,19 +184,6 @@ struct HoursField: View {
     @Binding var value: Double?
     var body: some View {
         HStack(spacing: 7) { Text("Ore jucate").foregroundStyle(Color.ink2); TextField("–", value: $value, format: .number).fieldStyle().frame(width: 70).accessibilityLabel("Ore jucate") }.font(.system(size: 13)).fixedSize()
-    }
-}
-
-struct OptionalDate: View {
-    let label: String
-    @Binding var date: Date?
-    var body: some View {
-        if date != nil {
-            HStack(spacing: 4) {
-                DatePicker(label, selection: Binding(get: { date ?? Date() }, set: { date = $0 }), in: ...Date(), displayedComponents: .date).labelsHidden()
-                Button { date = nil } label: { Image(systemName: "xmark") }.buttonStyle(IconButton()).accessibilityLabel("Scoate data")
-            }
-        } else { Button("Adaugă data") { date = Date() }.buttonStyle(PillButton()) }
     }
 }
 

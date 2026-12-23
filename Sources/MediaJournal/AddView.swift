@@ -291,18 +291,12 @@ struct AddView: View {
     private var volume: some View { Field("Serie / Volum") { TextField("ex. Dune #1", text: $draft.volume).fieldStyle() } }
 
     private var period: some View {
-        Field(draft.status == .ongoing ? "Când ai început" : draft.status == .planned ? "Pentru anul" : "Când") {
+        Field(draft.status == .ongoing ? "Anul în care ai început" : draft.status == .planned ? "Pentru anul" : "Anul") {
             HStack(spacing: 10) {
                 Picker("An", selection: Binding(get: { draft.years.first ?? AppModel.thisYear }, set: { y in
                     draft.years = [y]
-                    if let w = when, Calendar.current.component(.year, from: w) != y { when = nil }
+                    when = y == AppModel.thisYear && draft.status != .planned ? Date() : nil
                 })) { ForEach((1980...AppModel.thisYear).reversed(), id: \.self) { Text(String($0)).tag($0) } }.labelsHidden().frame(width: 84)
-                if draft.status != .planned {
-                    OptionalDate(label: "Data", date: Binding(get: { when }, set: { d in
-                        when = d
-                        if let d { draft.years = [Calendar.current.component(.year, from: d)] }
-                    }))
-                }
             }.frame(height: 34)
         }
     }
