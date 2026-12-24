@@ -195,20 +195,18 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
         }
     }
 
-    /// +1 pe unitatea principală a categoriei.
+    /// +1 episod sau capitol; paginile și orele se scriu direct în fișă.
     public mutating func advance() {
         switch kind {
         case .series, .anime: episode = (episode ?? 0) + 1
         case .manga: chapter = (chapter ?? 0) + 1
-        case .book: page = (page ?? 0) + 10
-        case .game: hours = (hours ?? 0) + 1
-        case .movie: break
+        case .book, .game, .movie: break
         }
     }
     public var advanceLabel: String? {
         switch kind {
         case .series, .anime: "+1 episod"; case .manga: "+1 capitol"
-        case .book: "+10 pagini"; case .game: "+1 oră"; case .movie: nil
+        case .book, .game, .movie: nil
         }
     }
 

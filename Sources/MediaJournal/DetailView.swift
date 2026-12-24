@@ -133,7 +133,7 @@ struct DetailView: View {
     }
 
     @ViewBuilder private var progress: some View {
-        if let label = item.advanceLabel {
+        if item.kind != .movie {
             Field("Progres") {
                 HStack(spacing: 12) {
                     switch item.kind {
@@ -143,7 +143,7 @@ struct DetailView: View {
                     case .book: NumberField(label: "Pagina", value: bind(\.page)); NumberField(label: "din", value: bind(\.total))
                     default: HoursField(value: bind(\.hours))
                     }
-                    Button(label) { model.update(item.id) { $0.advance() } }.buttonStyle(PillButton())
+                    if let l = item.advanceLabel { Button(l) { model.update(item.id) { $0.advance() } }.buttonStyle(PillButton()) }
                 }
             }
         }

@@ -115,7 +115,7 @@ struct ContinueHero: View {
                         .font(.system(size: 13.5)).foregroundStyle(.white.opacity(0.82)).lineLimit(1)
                     HStack(spacing: 9) {
                         if let l = item.advanceLabel { Button(l) { model.update(item.id) { $0.advance() } }.buttonStyle(HeroButton(solid: true)) }
-                        Button("Am terminat") { model.finish(item) }.buttonStyle(HeroButton())
+                        Button("Am terminat") { model.finish(item) }.buttonStyle(HeroButton(solid: item.advanceLabel == nil))
                     }.fixedSize().padding(.top, 6)
                 }.frame(minWidth: 250, idealWidth: 330, maxWidth: 520, alignment: .leading)
                 Spacer(minLength: 10)
